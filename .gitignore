@@ -1,0 +1,15 @@
+# Données du clan et réglages privés : jamais en ligne
+*.[jJ][sS][oO][nN]
+!manifest.json
+favoris.txt
+data/
+logs/
+_archive/
+
+# Secrets
+.env
+*.key
+*.pem
+
+# Fichiers cachés de macOS
+.DS_Store

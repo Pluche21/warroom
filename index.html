@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2b1a0c">
+<title>WarRoom</title>
+<!-- Gabarit de rapport_visuel.py : tu peux retoucher le style ici sans toucher au Python. -->
+<style>
+/* Style « forteresse » d'après le visuel retenu : murs de pierre, cadres en bois cerclés d'or,
+   tableau sur parchemin, titre sur bandeau bleu. Piliers, flammes, étendards et textures bois/parchemin sont des images Gemini ;
+   les formes simples (bordures, ombres, badges) restent en CSS.
+   Pourquoi du CSS plutôt que des images de cadres : c'est léger, net à toutes les tailles,
+   et ça s'adapte à n'importe quelle largeur d'écran. */
+:root{
+  --nuit:#0F172A; --violet:#4C1D95; --violet2:#2D1B4E; --or:#F59E0B; --or2:#D97706; --orclair:#FDE68A;
+  --cyan:#22D3EE; --bois1:#7a4a22; --bois2:#5a3416; --bois3:#3d230f;
+  --parch1:#f6e7c1; --parch2:#e9d29d; --encre:#3b2410; --creme:#fff4d6;
+  --vert:#2e7d32; --orange:#c25e00; --rouge:#b3261e;
+}
+*{box-sizing:border-box}
+html{font:16px/1.4 system-ui,-apple-system,sans-serif;-webkit-text-size-adjust:100%}
+body{margin:0;color:var(--creme);min-height:100vh;
+  background:radial-gradient(ellipse at center,#0F172A66 35%,#0F172A1a 80%),url(assets/fond.jpg) repeat;background-size:auto,448px}
+.titre{font-family:ui-serif,"New York",Georgia,serif;font-weight:800;letter-spacing:.01em}
+
+/* Murs latéraux (images Gemini) : un étendard suspendu en haut, un pilier avec sa torche posé en bas.
+   Ils occupent l'espace vide à gauche et à droite du contenu, donc seulement sur un écran assez large
+   pour ne jamais recouvrir le tableau (contenu 1500 px + 2 colonnes de 150 px). */
+.cote-mur{position:fixed;top:120px;bottom:0;width:130px;display:none;flex-direction:column;align-items:center;justify-content:space-between;pointer-events:none}
+.cote-mur.g{left:calc(50% - 900px)} .cote-mur.d{right:calc(50% - 900px)}
+.cote-mur .etendard{height:min(30vh,270px);width:auto;filter:drop-shadow(0 6px 8px #000a)}
+/* Largeur fixée par le ratio de l'image (240×900) : sans ça, Safari donne au conteneur la largeur d'origine de l'image
+   et la flamme, centrée sur le conteneur, se retrouve décalée à droite de la torche. */
+.pilier{position:relative;height:min(52vh,460px);aspect-ratio:240/900}
+.pilier>img:first-child{height:100%;width:100%;display:block;filter:drop-shadow(0 8px 10px #000b)}
+/* La flamme est une image à part, posée dans le panier de la torche. Le panier finit à ~24 % du haut du pilier
+   et le bas de flamme.png est vide sur 18 % : bas de l'image à 75 % du bas = base du feu dans le panier. */
+.pilier .flamme{position:absolute;left:50%;bottom:75%;width:40%;height:auto;transform:translateX(-50%);transform-origin:50% 100%;
+  filter:drop-shadow(0 0 14px #ff9d2e) drop-shadow(0 0 30px #ff6a0088);animation:vacille 1.6s ease-in-out infinite alternate}
+@keyframes vacille{0%{transform:translateX(-50%) scale(1,1)}40%{transform:translateX(-52%) scale(.96,1.06)}100%{transform:translateX(-48%) scale(1.03,.95)}}
+@media (prefers-reduced-motion:reduce){.pilier .flamme{animation:none}}
+@media (min-width:1820px){.cote-mur{display:flex}}
+
+.cadre-page{max-width:1500px;margin:0 auto;padding:0 1.5rem 2rem}
+/* En-tête : bannière en fond, cadre en bois et bandeau du clan au centre */
+.hero{position:relative;height:270px;margin:0 -1.5rem;background:linear-gradient(#0F172A33,#0F172A88),url(assets/banniere.jpg) center 40%/cover;
+  display:flex;justify-content:center;align-items:flex-end;padding-bottom:18px}
+.ecriteau{position:relative;z-index:0;text-align:center;padding:.4rem .8rem 0;min-width:min(620px,92vw);
+  /* Cadre 9-slice (cadre-bois-dore.png) : coins gardés intacts, bords et centre étirés. 116 = taille du coin dans l'image. */
+  border:46px solid transparent;border-image:url(assets/cadre-bois-dore.png) 116 fill / 46px stretch;
+  background:#5a3416 padding-box;background-clip:padding-box;filter:drop-shadow(0 10px 18px #000a)}
+.embleme{position:absolute;left:50%;top:-84px;transform:translateX(-50%);width:150px;height:auto;filter:drop-shadow(0 4px 6px #000a)}
+/* Bandeau du clan (bandeau-clan.png, bleu royal et or) : les deux bouts repliés restent intacts (150 px dans l'image),
+   seul le milieu s'étire selon la longueur du nom. */
+.ruban{display:inline-flex;align-items:center;justify-content:center;height:90px;padding:0 1rem 9px;margin-bottom:.5rem;
+  color:var(--orclair);font-size:2rem;text-shadow:0 2px 0 #0b1a4a,0 0 8px #000a;
+  border:solid transparent;border-width:0 78px;border-image:url(assets/bandeau-clan.png) 0 150 fill / 0 78px stretch;filter:drop-shadow(0 4px 6px #0007)}
+.pastilles{display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap}
+.pastilles img{width:20px;height:20px;vertical-align:-4px;margin-right:.35rem}
+.pastilles span{background:#2b1a0c;border:1.5px solid var(--or2);border-radius:8px;padding:.25rem .7rem;font-weight:600;color:var(--creme)}
+
+/* Barre de navigation : poutre de bois, boutons en planches cloutées */
+/* Poutre 9-slice (barre-nav.png) : ferrures des bouts intactes, bois étiré. Slice 40/46 = taille des ferrures dans l'image. */
+nav{display:flex;gap:.6rem;justify-content:center;flex-wrap:wrap;margin:0 -1.5rem;padding:.25rem .5rem;
+  border:solid transparent;border-width:20px 24px;border-image:url(assets/barre-nav.png) 40 46 fill / 20px 24px stretch;
+  background:#5a3416 padding-box;filter:drop-shadow(0 6px 10px #0008)}
+/* Boutons 9-slice (bouton-nav.png / bouton-nav-actif.png) : coins dorés à gemme intacts (40 px dans l'image), le reste s'étire. */
+nav a{position:relative;display:flex;align-items:center;gap:.4rem;min-height:46px;padding:.1rem .7rem;color:var(--creme);text-decoration:none;font-weight:700;
+  text-shadow:0 1px 0 #000a;border:14px solid transparent;border-image:url(assets/bouton-nav.png) 40 fill / 14px stretch;filter:drop-shadow(0 2px 3px #0008)}
+nav a.actif{border-image-source:url(assets/bouton-nav-actif.png);color:#fff;filter:drop-shadow(0 0 8px #22d3ee88)}
+nav a.bientot{opacity:.7;cursor:not-allowed}
+nav a:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+nav .court,.tri-mobile{display:none}
+
+/* Cadre bois + coins dorés, réutilisé pour les cartes et les panneaux */
+.bois{position:relative;background:linear-gradient(180deg,#00000026,#00000073),url(assets/texture-bois.jpg) 0 0/256px,#5a3416;
+  border:3px solid var(--bois3);border-radius:10px;box-shadow:0 0 0 2px var(--or2),0 8px 18px #000a}
+.coins::before,.coins::after{content:"";position:absolute;width:22px;height:22px;border:4px solid var(--or);pointer-events:none}
+.coins::before{left:-6px;top:-6px;border-right:0;border-bottom:0;border-radius:6px 0 0 0}
+.coins::after{right:-6px;bottom:-6px;border-left:0;border-top:0;border-radius:0 0 6px 0}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:1.2rem;margin:1.6rem 0}
+.kpi{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:.8rem;padding:.9rem 1rem;min-height:120px}
+.kpi img{width:86px;height:86px;filter:drop-shadow(0 3px 4px #0009)}
+.kpi .lib{font-weight:700;font-size:1.05rem;color:var(--creme);text-shadow:0 1px 0 #000}
+.kpi .val{font:800 1.9rem/1.1 ui-rounded,system-ui;color:var(--or);text-shadow:0 2px 0 #2b1405;font-variant-numeric:tabular-nums}
+.kpi .val small{font-size:.95rem;color:var(--creme)}
+.kpi .info{font-size:.85rem;color:#86efac}
+.kpi.alerte .val{color:#ff8a7a}
+.kpi.alerte{background:linear-gradient(180deg,#7f1d1d40,#00000073),url(assets/texture-bois.jpg) 0 0/256px,#5a3416}
+
+.grille{display:grid;grid-template-columns:1fr 340px;gap:1.2rem;align-items:start}
+/* Parchemin du tableau : texte brun foncé sur papier clair = contraste élevé */
+.parchemin{position:relative;color:var(--encre);padding:1rem 1.1rem;border-radius:6px;
+  background:url(assets/texture-parchemin.jpg) center/cover,radial-gradient(ellipse at center,var(--parch1) 55%,var(--parch2) 100%);
+  box-shadow:inset 0 0 30px #a9782f66,0 0 0 4px var(--bois2),0 0 0 6px var(--or2),0 10px 24px #000a}
+table{width:100%;border-collapse:separate;border-spacing:0 4px;font-variant-numeric:tabular-nums}
+th{padding:0 3px}
+th button{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;text-align:center;font-weight:800;font-size:.85rem;color:var(--encre);
+  padding:.4rem .5rem;background:linear-gradient(180deg,#f3d99a,#ddb96a);border:1.5px solid #a9782f;border-radius:5px;min-height:34px}
+th button:focus-visible{outline:2px solid var(--violet)}
+th[aria-sort=descending] button::after{content:" ↓"} th[aria-sort=ascending] button::after{content:" ↑"}
+td{padding:.45rem .5rem;text-align:center;background:#fff8e480;border-top:1px solid #c9a96266;border-bottom:1px solid #c9a96266}
+tr:nth-child(even) td{background:#efdcae80}
+td.g{text-align:left}
+.rang{display:inline-grid;place-items:center;min-width:30px;height:30px;border-radius:50%;font-weight:800;color:#3b2410;background:#d9c08a;border:2px solid #a9782f}
+.r1 .rang{background:linear-gradient(#fde68a,#f59e0b)} .r2 .rang{background:linear-gradient(#f1f5f9,#94a3b8)} .r3 .rang{background:linear-gradient(#f3c29b,#b8743d)}
+.joueur{display:flex;align-items:center;gap:.5rem}
+.blason{width:30px;height:30px;border-radius:5px;display:grid;place-items:center;font-weight:800;color:var(--orclair);background:linear-gradient(#5b2ea6,var(--violet2));border:2px solid var(--or2)}
+.joueur small{color:#6b4a26;font-weight:600}
+.plus{color:#1b6e20;font-weight:700}
+.statut{display:inline-block;font-size:.75rem;font-weight:800;color:#fff;border-radius:4px;padding:.2rem .55rem;box-shadow:inset 0 -2px 0 #0003}
+.s-actif{background:var(--vert)} .s-sommeil{background:var(--orange)} .s-inactif{background:var(--rouge)}
+
+/* Panneaux latéraux en pierre, titre sur une plaque de parchemin */
+.pierre{position:relative;padding:1.6rem 1rem 1rem;border-radius:8px;margin-top:1.2rem;
+  background:linear-gradient(180deg,#5b6475,#3f4656);border:3px solid #2b303b;box-shadow:inset 0 0 0 2px #7b8496,0 8px 18px #000a}
+.pierre:first-child{margin-top:.8rem}
+.plaque{position:absolute;left:50%;top:-16px;transform:translateX(-50%);white-space:nowrap;padding:.3rem 1.1rem;color:var(--encre);font-weight:800;font-size:.9rem;
+  background:linear-gradient(180deg,var(--parch1),#ddb96a);border:2px solid var(--bois2);border-radius:5px;box-shadow:0 3px 0 #0006}
+.course ol{list-style:none;margin:0;padding:0}
+.course li{display:grid;grid-template-columns:1.4rem 1fr auto;gap:.4rem;align-items:center;margin:.35rem 0;font-size:.95rem}
+.course .b{grid-column:1/4;height:8px;background:#0006;border-radius:6px;overflow:hidden}
+.course .b i{display:block;height:100%;background:#cbd5e1}
+.course li.nous{color:var(--orclair);font-weight:800}
+.course li.nous .b i{background:linear-gradient(90deg,var(--cyan),#3b82f6)}
+.encart{background:url(assets/texture-parchemin.jpg) center/cover,linear-gradient(180deg,var(--parch1),var(--parch2));color:var(--encre);border-radius:5px;padding:.6rem .7rem;box-shadow:inset 0 0 12px #a9782f55}
+.podium{display:flex;justify-content:space-around;text-align:center}
+.medaille{width:40px;height:40px;margin:0 auto .2rem;border-radius:50%;display:grid;place-items:center;font-weight:900;color:#3b2410;border:3px solid #fff8;box-shadow:0 2px 0 #0005}
+.podium b{display:block;font-size:.85rem} .podium small{font-size:.8rem;color:#6b4a26}
+.alertes ul{list-style:none;margin:0;padding:0}
+.alertes li{display:flex;align-items:center;gap:.5rem;padding:.35rem 0;border-bottom:1px dashed #a9782f88}
+.alertes li:last-child{border-bottom:0}
+.alertes small{display:block;color:#6b4a26}
+.alertes button{margin-left:auto;white-space:nowrap;min-height:44px;padding:.3rem .7rem;font:inherit;font-weight:800;font-size:.82rem;color:#3b2410;cursor:pointer;
+  background:linear-gradient(180deg,#fde68a,#f59e0b);border:2px solid #a85d06;border-radius:6px;box-shadow:0 2px 0 #7a4103}
+.note{font-size:.8rem;margin:.6rem 0 0;color:#e2e8f0}
+.parchemin .note{color:#6b4a26}
+.mention a{color:var(--orclair)}
+.pourquoi{margin-top:1.6rem;padding:1rem 1.2rem}
+.pourquoi summary{cursor:pointer;font-weight:800}
+.pourquoi li{margin:.3rem 0}
+@media (max-width:1150px){.kpis{grid-template-columns:1fr 1fr}.grille{grid-template-columns:1fr}}
+@media (max-width:640px){.kpis{grid-template-columns:1fr}.ruban{font-size:1.4rem;height:60px;border-width:0 52px;border-image-width:0 52px}.masquable{display:none}.hero{height:auto;min-height:300px;padding-top:90px}}
+
+/* Ajouts pour le rapport réel */
+.alerte-bandeau{background:#fde68a;color:#3b2410;font-weight:700;padding:.7rem 1rem;border-radius:8px;margin:1rem 0 0;border:2px solid var(--or2)}
+.zero{color:#9a3412;font-weight:700} .retard{color:var(--rouge);font-weight:800}
+.s-inconnu{background:#6b7280}
+.liste{list-style:none;margin:0;padding:0}
+.liste li{display:flex;align-items:center;gap:.5rem;padding:.3rem 0;border-bottom:1px dashed #a9782f88}
+.liste li:last-child{border-bottom:0}
+.badge{margin-left:auto;white-space:nowrap;font-size:.8rem;font-weight:800;background:#3b2410;color:var(--orclair);border-radius:5px;padding:.15rem .45rem}
+.rang.petit{min-width:24px;height:24px;font-size:.8rem}
+.rangs{display:flex;align-items:flex-end;gap:5px;height:90px;margin-top:.8rem;padding:0 .2rem}
+.rang-col{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px}
+.rang-col i{display:block;width:100%;min-height:4px;border-radius:3px 3px 0 0;background:linear-gradient(180deg,var(--cyan),#3b82f6)}
+.rang-col.or i{background:linear-gradient(180deg,var(--orclair),var(--or))}
+.rang-col .n{font-size:.75rem;font-weight:800;color:var(--creme)}
+.pied{text-align:center;font-size:.8rem;color:#cbd5e1;margin-top:1.5rem}
+html{scroll-behavior:smooth} section[id]{scroll-margin-top:1rem}
+
+/* Pages (vues) : une seule visible à la fois, choisie par le #hash de l'adresse */
+.vue{display:none;margin-top:1.6rem} .vue.visible{display:block}
+.pave{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1.8rem 1.2rem;align-items:start;margin:1.2rem 0 1.6rem}
+.pave .pierre{margin-top:.8rem}
+.parchemin h2{margin:0 0 .6rem;font-size:1.2rem}
+.statique th button{cursor:default}
+.barre{height:8px;background:#3b241033;border-radius:6px;overflow:hidden;min-width:70px}
+.barre i{display:block;height:100%;background:linear-gradient(90deg,#d97706,#f59e0b)}
+.reglages label{display:block;font-weight:700;margin:.9rem 0 .25rem}
+.reglages input{font:inherit;font-weight:700;width:6rem;min-height:44px;padding:.3rem .6rem;border:2px solid #a9782f;border-radius:6px;background:#fff8e4;color:var(--encre)}
+.reglages .actions{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1rem}
+.reglages button{min-height:44px;padding:.3rem 1rem;font:inherit;font-weight:800;color:#3b2410;cursor:pointer;background:linear-gradient(180deg,#fde68a,#f59e0b);border:2px solid #a85d06;border-radius:6px;box-shadow:0 2px 0 #7a4103}
+.reglages button.secondaire{background:linear-gradient(180deg,#f3d99a,#ddb96a);border-color:#a9782f;box-shadow:0 2px 0 #7a5a20}
+.reglages .retour{margin-top:.8rem;font-weight:700}
+.infos{margin:.4rem 0 0;padding-left:1.2rem} .infos li{margin:.2rem 0}
+/* Version web (github.io) : sans données intégrées, la page demande le fichier warroom.json.
+   Tant qu'aucune donnée n'est chargée, on cache le menu et les pages, on montre seulement le chargeur. */
+#chargeur,#zoneFichier{display:none} body.web #zoneFichier{display:block}
+body.sans-donnees #chargeur{display:block;margin-top:1.6rem} body.sans-donnees nav, body.sans-donnees .vue{display:none}
+.fichier input[type=file]{font:inherit;font-weight:400;width:auto;max-width:100%;min-height:0;margin:.6rem 0;padding:0;border:0;background:none;color:inherit}
+.fichier .retour{font-weight:700}
+
+/* Titre de chaque page sur la plaque de bois (plaque-section.png) */
+.parchemin>h2.titre:first-child{display:flex;align-items:center;justify-content:center;text-align:center;width:min(760px,100%);aspect-ratio:640/102;margin:-.2rem auto 1rem;padding:0 calc(min(760px,100%) * .14);line-height:1.15;
+  background:url(assets/plaque-section.png) center/100% 100% no-repeat;color:var(--orclair);font-size:clamp(.7rem,2.6vw,1.05rem);
+  text-transform:uppercase;letter-spacing:.04em;text-shadow:0 2px 0 #000a}
+.duel{display:flex;gap:1rem;align-items:center;justify-content:center;flex-wrap:wrap;margin:.4rem 0 1.2rem}
+/* Cartouche joueur : même cadre 9-slice que l'en-tête, en plus petit ; médaillon = initiale + niveau de la tour du roi */
+.cartouche{display:flex;align-items:center;gap:.7rem;padding:0 .2rem;border:30px solid transparent;
+  border-image:url(assets/cadre-bois-dore.png) 116 fill / 30px stretch;filter:drop-shadow(0 4px 8px #0007);max-width:100%}
+.medaillon{position:relative;flex:none;width:66px;height:70px}
+.medaillon::after{content:"";position:absolute;inset:0;background:url(assets/cadre-avatar.png) center/contain no-repeat}
+.initiale{position:absolute;left:50%;top:47%;width:74%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;
+  display:grid;place-items:center;background:radial-gradient(#5b2ea6,#2D1B4E);color:var(--orclair);font-weight:900;font-size:1.5rem}
+.blason.avatar{background:center/cover no-repeat;font-size:0;border-radius:50%;border-color:var(--or)}
+.initiale.avatar{background:center/cover no-repeat;font-size:0}
+#enteteCmp th:not(:first-child) button::before{content:"";display:inline-block;width:18px;height:18px;margin-right:6px;vertical-align:-3px;background:url(assets/picto-bouclier.png) center/contain no-repeat}
+.niveau{position:absolute;left:50%;top:87%;transform:translate(-50%,-50%);z-index:1;font-size:.72rem;font-weight:900;color:#fff}
+.ident b{display:block;color:var(--creme);font-size:1.1rem;text-shadow:0 2px 0 #000a;margin-bottom:.25rem;overflow-wrap:anywhere}
+.duel select{font:inherit;font-weight:700;min-height:44px;padding:.3rem .6rem;min-width:11rem;border:2px solid #a9782f;border-radius:6px;background:#fff8e4;color:var(--encre)}
+/* Écusson « VS » : image Gemini vide (vs-epees.png), lettres en HTML par-dessus */
+.duel .vs{display:grid;place-items:center;width:86px;height:84px;padding-bottom:8px;background:url(assets/vs-epees.png) center/contain no-repeat;font-size:1.55rem;font-weight:900;color:var(--orclair);text-shadow:0 2px 0 #3b2410,0 0 5px #000;filter:drop-shadow(0 3px 4px #0006)}
+.ico-section{width:24px;height:24px;vertical-align:-6px;margin-right:.45rem}
+.groupe td{background:linear-gradient(180deg,#6b4423,#3b2410)!important;color:var(--orclair);font-weight:800;text-align:left;font-size:.85rem}
+/* Case gagnante : fond vert en CSS, lauriers dorés (laurier.png, retourné en miroir à droite) et picto du domaine */
+.gagne{position:relative;font-weight:900;color:#14532d;padding-left:30px;padding-right:30px;background:linear-gradient(180deg,#dcf2bd,#b4dc88)!important;box-shadow:inset 0 0 0 1px #6f9a3f}
+.gagne::before,.gagne::after{content:"";position:absolute;top:2px;bottom:2px;width:20px;background:url(assets/laurier.png) center/contain no-repeat}
+.gagne::before{left:6px} .gagne::after{right:6px;transform:scaleX(-1)}
+.marque{width:26px;height:26px;vertical-align:-7px;margin-right:5px}
+.verdicts{margin-top:.8rem}
+#verdicts p{margin:.3rem 0;padding:.4rem .7rem;background:#fff8e4aa;border-left:4px solid var(--or2);border-radius:4px}
+
+/* ============ iPhone en portrait (écran de 700 px de large ou moins) ============
+   Le bureau ne change pas : tout ce qui suit ne s'applique qu'aux petits écrans.
+   Principes : un premier écran qui montre déjà les chiffres, des onglets toujours à portée de pouce,
+   aucun défilement horizontal, des zones tactiles d'au moins 44 px (recommandation Apple). */
+@media (max-width:700px){
+  .masquable{display:none}
+  .cadre-page{padding:0 .75rem 1.5rem}
+  .vue{margin-top:1rem}
+
+  /* En-tête compact : environ 220 px au lieu d'un écran entier */
+  .hero{height:auto;min-height:0;margin:0 -.75rem;padding:44px .5rem 10px}
+  .ecriteau{min-width:0;width:100%;padding:.15rem .1rem 0;border-width:22px;border-image-width:22px}
+  .embleme{width:76px;top:-50px}
+  .ruban{display:inline-block;max-width:100%;height:50px;line-height:42px;padding:0 .3rem;margin-bottom:.35rem;font-size:1.25rem;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:top;border-width:0 44px;border-image-width:0 44px}
+  .pastilles{gap:.3rem}
+  .pastilles span{font-size:.72rem;padding:.1rem .4rem;border-radius:6px}
+  .pastilles img{width:15px;height:15px;vertical-align:-3px;margin-right:.25rem}
+
+  /* Onglets : les 6 visibles d'un coup (2 rangées de 3), sur une poutre collée en haut de l'écran pendant le défilement */
+  nav{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:repeat(3,1fr);gap:.3rem;margin:0 -.75rem;padding:0 .1rem;
+    border-width:10px 12px;border-image-width:10px 12px}
+  nav a{justify-content:center;min-width:0;min-height:44px;padding:0 .2rem;border-width:9px;border-image-width:9px;font-size:.88rem;white-space:nowrap;filter:none}
+  nav a.actif{filter:drop-shadow(0 0 5px #22d3ee99)}
+  nav .long{display:none} nav .court{display:inline}
+
+  /* Cartes chiffres clés : 2 × 2, icône et libellé sur la même ligne */
+  .kpis{grid-template-columns:1fr 1fr;gap:.7rem;margin:0 0 1rem}
+  .kpi{grid-template-columns:34px 1fr;gap:.15rem .45rem;min-height:0;padding:.55rem .6rem}
+  .kpi>div{display:contents}
+  .kpi img{width:34px;height:34px}
+  .kpi .lib{font-size:.9rem}
+  .kpi .val,.kpi .info{grid-column:1/-1}
+  .kpi .val{font-size:1.4rem}
+  .kpi .val small{font-size:.78rem}
+  .kpi .info{font-size:.74rem;line-height:1.25}
+
+  .parchemin{padding:.7rem .6rem}
+  .parchemin>h2.titre:first-child{width:100%;padding:0 13%;font-size:.8rem}
+  .pave{grid-template-columns:minmax(0,1fr);gap:1.6rem;margin:.6rem 0 1.4rem}
+  td{padding:.4rem .3rem}
+  table{font-size:.92rem}
+  th button{font-size:.78rem;padding:.35rem .3rem;min-height:40px}
+  .comparer th button{overflow-wrap:anywhere}
+
+  /* Membres : chaque joueur devient une fiche (nom + statut, puis les chiffres en ligne).
+     Le tri passe par la liste « Trier par » au-dessus. */
+  .tri-mobile{display:flex;align-items:center;gap:.5rem;margin:0 0 .6rem;font-weight:800}
+  .tri-mobile select{flex:1;min-width:0;min-height:44px;font:inherit;font-size:16px;font-weight:700;padding:.2rem .5rem;
+    border:2px solid #a9782f;border-radius:6px;background:#fff8e4;color:var(--encre)}
+  .tri-mobile button{min-height:44px;min-width:44px;padding:0 .6rem;font:inherit;font-size:1.2rem;font-weight:800;color:#3b2410;cursor:pointer;
+    background:linear-gradient(180deg,#f3d99a,#ddb96a);border:2px solid #a9782f;border-radius:6px;box-shadow:0 2px 0 #7a5a20;white-space:nowrap}
+  #tableMembres thead{display:none}
+  #tableMembres,#tableMembres tbody{display:block}
+  #tableMembres tr{display:flex;flex-wrap:wrap;align-items:center;gap:0 .2rem;margin:0 0 .45rem;padding:.45rem .5rem;
+    background:#fff8e4b3;border:1px solid #c9a96299;border-radius:8px}
+  #tableMembres tr:nth-child(even){background:#efdcaeb3}
+  #tableMembres td{display:block;padding:0;background:none!important;border:0}
+  #tableMembres td.masquable{display:none}
+  /* Saut de ligne invisible : nom et statut en haut, les chiffres dessous */
+  #tableMembres tr::before{content:"";order:2;flex-basis:100%}
+  #tableMembres td.c-rang{flex:none}
+  #tableMembres td.c-nom{flex:1 1 0;min-width:0}
+  #tableMembres td.c-nom b{overflow-wrap:anywhere}
+  #tableMembres .joueur small{display:block;font-size:.75rem}
+  #tableMembres td.c-statut{flex:none}
+  #tableMembres td.chiffre{flex:1 1 auto;min-width:0;order:3;margin-top:.4rem;padding-top:.3rem;border-top:1px dashed #a9782f88;font-weight:700;font-size:.86rem;white-space:nowrap}
+  #tableMembres td.chiffre::before{content:attr(data-l);display:block;font-size:.7rem;font-weight:600;color:#6b4a26}
+
+  /* Comparer : les deux cartouches côte à côte, l'écusson VS au milieu, tableau à largeur fixe */
+  .duel{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.25rem;margin:.2rem 0 1rem}
+  .cartouche{flex-direction:column;gap:.25rem;padding:0;min-width:0;border-width:16px;border-image-width:16px}
+  .medaillon{width:54px;height:58px}
+  .initiale{font-size:1.2rem}
+  .ident{width:100%;min-width:0}
+  .ident b{display:none}
+  .duel select{width:100%;min-width:0;font-size:16px;padding:.2rem .35rem}
+  .duel .vs{width:50px;height:50px;padding-bottom:5px;font-size:1rem}
+  .comparer table{table-layout:fixed}
+  .comparer th:first-child{width:36%}
+  .comparer td{font-size:.86rem;overflow-wrap:anywhere}
+  #enteteCmp th:not(:first-child) button::before{width:14px;height:14px;margin-right:3px}
+  .groupe td{font-size:.8rem}
+  .gagne{padding-left:16px;padding-right:16px}
+  .gagne::before,.gagne::after{width:13px}
+  .gagne::before{left:2px} .gagne::after{right:2px}
+  .marque{width:18px;height:18px;vertical-align:-4px;margin-right:2px}
+
+  .reglages input{font-size:16px}
+}
+</style>
+</head>
+<body>
+<div class="cote-mur g" aria-hidden="true"><img class="etendard" src="assets/etendard-violet.png" alt="">
+  <div class="pilier"><img src="assets/pilier-torche.png" alt=""><img class="flamme" src="assets/flamme.png" alt=""></div></div>
+<div class="cote-mur d" aria-hidden="true"><img class="etendard" src="assets/etendard-bleu.png" alt="">
+  <div class="pilier"><img src="assets/pilier-torche.png" alt=""><img class="flamme" src="assets/flamme.png" alt=""></div></div>
+
+<div class="cadre-page">
+  <header class="hero">
+    <div class="ecriteau">
+      <img class="embleme" src="assets/ecusson-aile.png" alt="" onerror="this.remove()">
+      <div class="ruban titre" id="titreClan"></div>
+      <div class="pastilles" id="pastilles"></div>
+    </div>
+  </header>
+
+  <section class="parchemin fichier" id="chargeur">
+    <h2 class="titre">Charger les données du clan</h2>
+    <p>Cette page ne contient aucune donnée. Choisis le fichier <b>warroom.json</b> dans Fichiers &gt; iCloud Drive &gt; WarRoom.
+      Il est lu ici, sur cet appareil, et n'est envoyé nulle part. Il reste mémorisé dans ce navigateur jusqu'au prochain chargement.</p>
+    <input type="file" class="choixFichier">
+    <p class="retour" role="status"></p>
+  </section>
+
+  <nav aria-label="Sections">
+    <a href="#membres" data-vue="membres">Membres</a>
+    <a href="#guerre" data-vue="guerre"><span class="long">Guerre des clans</span><span class="court">Guerre</span></a>
+    <a href="#dons" data-vue="dons">Dons</a>
+    <a href="#comparer" data-vue="comparer">Comparer</a>
+    <a href="#inactifs" data-vue="inactifs" id="navInactifs">Inactifs</a>
+    <a href="#parametres" data-vue="parametres">Paramètres</a>
+  </nav>
+
+  <div id="erreurs"></div>
+
+  <div class="vue" id="vue-membres">
+    <section class="kpis" id="kpis"></section>
+    <section class="parchemin">
+      <div class="tri-mobile"><label for="triMob">Trier par</label><select id="triMob"></select>
+        <button type="button" id="sensMob"></button></div>
+      <div style="overflow-x:auto"><table id="tableMembres"><thead><tr id="entetes"></tr></thead><tbody id="corps"></tbody></table></div>
+      <p class="note" id="noteTableau"></p>
+    </section>
+  </div>
+
+  <div class="vue" id="vue-guerre">
+    <div class="pave">
+      <section class="pierre"><div class="plaque">Guerre des clans</div>
+        <div class="encart" id="etatGuerre"></div>
+        <div class="rangs" id="rangs"></div>
+        <p class="note">Rang du clan (sur 5) aux dernières guerres terminées, de la plus ancienne à gauche à la plus récente à droite. Plus la barre est haute, meilleur est le rang.</p></section>
+      <section class="pierre"><div class="plaque">Decks restants aujourd'hui</div>
+        <div class="encart"><ul class="liste" id="restants"></ul></div>
+        <p class="note" id="noteRestants"></p></section>
+      <section class="pierre"><div class="plaque">Meilleurs guerriers</div>
+        <div class="encart"><ol class="liste" id="guerriers"></ol></div>
+        <p class="note">Points moyens par semaine présente, membres actuels présents au moins 2 semaines (évite qu'une seule bonne semaine passe devant la régularité).</p></section>
+    </div>
+    <section class="parchemin">
+      <h2 class="titre" id="titreClassement"></h2>
+      <div style="overflow-x:auto"><table class="statique"><thead><tr id="enteteGuerre"></tr></thead><tbody id="corpsGuerre"></tbody></table></div>
+      <p class="note">Classé par points moyens par semaine. « Sem. présent » = 0 : membre arrivé depuis, ou n'ayant jamais participé au journal des guerres.</p>
+    </section>
+  </div>
+
+  <div class="vue" id="vue-dons">
+    <div class="pave">
+      <section class="pierre"><div class="plaque">Top donateurs</div>
+        <div class="encart podium" id="podium"></div>
+        <p class="note">Dons de la semaine en cours (le compteur du jeu repart à zéro chaque semaine).</p></section>
+    </div>
+    <section class="parchemin">
+      <h2 class="titre">Dons de la semaine, membre par membre</h2>
+      <div style="overflow-x:auto"><table class="statique"><thead><tr id="enteteDons"></tr></thead><tbody id="corpsDons"></tbody></table></div>
+      <p class="note" id="noteDons"></p>
+    </section>
+  </div>
+
+  <div class="vue" id="vue-comparer">
+    <section class="parchemin comparer">
+      <h2 class="titre">Comparer deux joueurs</h2>
+      <div class="duel">
+        <div class="cartouche"><span class="medaillon"><span class="initiale" id="iniA"></span><span class="niveau" id="nivA"></span></span>
+          <div class="ident"><b id="nomA"></b><select id="cmpA" aria-label="Joueur A"></select></div></div>
+        <span class="vs" role="img" aria-label="contre">VS</span>
+        <div class="cartouche"><span class="medaillon"><span class="initiale" id="iniB"></span><span class="niveau" id="nivB"></span></span>
+          <div class="ident"><b id="nomB"></b><select id="cmpB" aria-label="Joueur B"></select></div></div>
+      </div>
+      <div style="overflow-x:auto"><table class="statique"><thead><tr id="enteteCmp"></tr></thead><tbody id="corpsCmp"></tbody></table></div>
+      <div id="verdicts"></div>
+      <p class="note" id="noteCmp"></p>
+    </section>
+  </div>
+
+  <div class="vue" id="vue-inactifs">
+    <div class="pave">
+      <section class="pierre alertes"><div class="plaque">Inactifs</div>
+        <div class="encart"><ul id="alertes"></ul></div>
+        <p class="note" id="copie" role="status"></p></section>
+      <section class="pierre alertes"><div class="plaque">En sommeil (à surveiller)</div>
+        <div class="encart"><ul class="liste" id="sommeil"></ul></div>
+        <p class="note" id="noteSommeil"></p></section>
+    </div>
+  </div>
+
+  <div class="vue" id="vue-parametres">
+    <section class="parchemin reglages">
+      <h2 class="titre">Paramètres</h2>
+      <p>Ces réglages changent seulement l'affichage. Ils restent dans ce navigateur, sur cet appareil, et ne sont envoyés nulle part.</p>
+      <label for="regInactif">Inactif : plus de … jours sans connexion</label>
+      <input id="regInactif" type="number" min="2" max="60" step="1" inputmode="numeric">
+      <label for="regSommeil">En sommeil : à partir de … jours sans connexion</label>
+      <input id="regSommeil" type="number" min="1" max="59" step="1" inputmode="numeric">
+      <div class="actions"><button id="regSauver">Enregistrer</button><button class="secondaire" id="regDefaut">Valeurs d'origine</button></div>
+      <p class="retour" id="regRetour" role="status"></p>
+      <div class="fichier" id="zoneFichier">
+        <h2 class="titre" style="margin-top:1.4rem">Charger un fichier plus récent</h2>
+        <p>Choisis le dernier <b>warroom.json</b> dans Fichiers &gt; iCloud Drive &gt; WarRoom. Lu sur cet appareil seulement.</p>
+        <input type="file" class="choixFichier">
+        <p class="retour" role="status"></p>
+      </div>
+      <h2 class="titre" style="margin-top:1.4rem">À propos des données</h2>
+      <ul class="infos" id="infosDonnees"></ul>
+    </section>
+  </div>
+  <p class="pied" id="pied"></p>
+  <!-- Mention demandée par le règlement Supercell sur les contenus de fans. Hors des pages (vues) : toujours visible, même sans données. -->
+  <p class="pied mention">Ce contenu n'est pas officiel et n'a pas reçu le soutien de Supercell.
+    <a href="https://supercell.com/en/fan-content-policy/fr/" target="_blank" rel="noopener noreferrer">Règlement de Supercell sur les contenus de fans</a></p>
+</div>
+
+<!-- Les données sont posées ici par rapport_visuel.py (null dans la version web). type="application/json" : le navigateur ne les exécute pas. -->
+<script id="donnees" type="application/json">null</script>
+<script>
+/* Ce script ne contacte aucun serveur : il lit les données ci-dessus et construit la page.
+   el() met du TEXTE (textContent), jamais du HTML : un pseudo ne peut pas casser la page. */
+/* Démarrage : données intégrées (rapport sur le Mac) OU, si la page n'en a pas (version web),
+   données mémorisées dans ce navigateur, sinon on affiche le chargeur de fichier. */
+const CLE_DONNEES='warroom_donnees';
+function valides(x){ return !!x && typeof x==='object' && typeof x.clan==='string' && Array.isArray(x.membres) && Array.isArray(x.semaines) && x.seuils && x.course; }
+let integrees=null; try{ integrees=JSON.parse(document.getElementById('donnees').textContent); }catch(e){}
+const WEB = integrees===null;
+document.querySelectorAll('.choixFichier').forEach(inp=>inp.onchange=()=>{
+  const f=inp.files[0], retour=inp.nextElementSibling; if(!f) return;
+  const lecteur=new FileReader();
+  lecteur.onload=()=>{ let x=null; try{ x=JSON.parse(lecteur.result); }catch(e){}
+    if(!valides(x)){ retour.textContent='Ce fichier n\'est pas un warroom.json valide.'; return; }
+    try{ localStorage.setItem(CLE_DONNEES, lecteur.result); location.reload(); }
+    catch(e){ retour.textContent='Ce navigateur refuse de mémoriser le fichier (navigation privée ?).'; } };
+  lecteur.onerror=()=>{ retour.textContent='Lecture du fichier impossible.'; };
+  lecteur.readAsText(f);
+});
+let donneesDepart=integrees;
+if(WEB){ document.body.classList.add('web'); try{ donneesDepart=JSON.parse(localStorage.getItem(CLE_DONNEES)||'null'); }catch(e){ donneesDepart=null; } }
+if(valides(donneesDepart)) demarrer(donneesDepart);
+else { document.body.classList.add('sans-donnees'); document.getElementById('titreClan').textContent='WarRoom'; }
+
+function demarrer(D){
+/* Avatars génériques selon le rôle (aucune image de vrai joueur) ; rôle inconnu = initiale */
+const AVATARS={'Chef':'chef','Adjoint':'adjoint','Aîné':'aine','Membre':'membre'};
+function blason(m){ const b=el('span','blason',([...m.nom][0]||'?').toUpperCase()), av=AVATARS[m.role];
+  if(av){ b.classList.add('avatar'); b.style.backgroundImage='url(assets/avatar-'+av+'.png)'; b.title=m.role; } return b; }
+function el(tag, cls, texte){ const e=document.createElement(tag); if(cls) e.className=cls; if(texte!==undefined) e.textContent=texte; return e; }
+const nf=new Intl.NumberFormat('fr-FR'), $=id=>document.getElementById(id);
+function icone(nom){ const i=document.createElement('img'); i.src='assets/'+nom; i.alt=''; i.onerror=()=>i.remove(); return i; }
+
+/* Réglages d'affichage (seuils), mémorisés dans ce navigateur. Aucune donnée n'est envoyée. */
+function lireReglages(){ try{ const r=JSON.parse(localStorage.getItem('warroom_seuils')||'{}'); const i=+r.inactif, so=+r.sommeil;
+  if(Number.isInteger(i)&&Number.isInteger(so)&&so>=1&&i>so&&i<=60) return {inactif:i,sommeil:so}; }catch(e){} return {}; }
+const S = {...D.seuils, ...lireReglages()};
+function statutDe(vu){ return vu===null?'Inconnu':vu>S.inactif?'Inactif':vu>=S.sommeil?'En sommeil':'Actif'; }
+const M = D.membres.map(m=>({...m,
+  co: m.vu===null?'?':m.vu===0?"Aujourd'hui":m.vu===1?'Hier':m.vu+' jours',
+  vuTri: m.vu===null?9999:m.vu, statut: statutDe(m.vu)}));
+[...M].sort((a,b)=>b.trophees-a.trophees).forEach((m,i)=>m.rang=i+1);
+const actifs = M.filter(m=>m.statut!=='Inactif');
+const inactifs = M.filter(m=>m.statut==='Inactif').sort((a,b)=>b.vu-a.vu);
+const totalDons = M.reduce((s,m)=>s+m.dons,0);
+const moyTroph = M.length ? Math.round(M.reduce((s,m)=>s+m.trophees,0)/M.length) : 0;
+const C = D.course;
+
+/* En-tête */
+$('titreClan').textContent = D.clan;
+/* Chaque pastille : texte + mini-picto (assets/picto-*.png) */
+const pastilles = [[M.length+' / 50 membres','membres'], [nf.format(moyTroph)+' trophées en moyenne','trophee']];
+if (D.trophees_guerre!==null && D.trophees_guerre!==undefined) pastilles.push([nf.format(D.trophees_guerre)+' trophées de guerre','bouclier']);
+pastilles.push(['Données du '+D.date.split('-').reverse().join('/'),'calendrier']);
+pastilles.forEach(([t,ic])=>{ const sp=el('span'), im=el('img'); im.src='assets/picto-'+ic+'.png'; im.alt=''; sp.append(im, t); $('pastilles').append(sp); });
+$('navInactifs').textContent = 'Inactifs ('+inactifs.length+')';
+$('pied').textContent = 'Sauvegarde du '+D.heure+' (heure UTC). '+(WEB
+  ? 'Données lues depuis ton fichier warroom.json, sur cet appareil, sans appel à l\'API.'
+  : 'Page générée sur ton Mac à partir de tes fichiers, sans appel à l\'API.');
+if (D.erreurs.length) $('erreurs').append(el('p','alerte-bandeau','Sauvegarde incomplète : '+D.erreurs.join(' | ')));
+
+/* Cartes chiffres clés */
+function kpi(img, lib, val, unite, info, cls){
+  const k=el('div','bois coins kpi'+(cls?' '+cls:'')), t=el('div'), v=el('div','val',val);
+  if(unite) v.append(' ',el('small','',unite));
+  t.append(el('div','lib',lib), v, el('div','info',info)); k.append(icone(img), t); $('kpis').append(k);
+}
+const ecart = M.length ? Math.max(...M.map(m=>m.trophees))-Math.min(...M.map(m=>m.trophees)) : 0;
+kpi('icone-trophees.png','Trophées',nf.format(moyTroph),'en moy.','écart dans le clan : '+nf.format(ecart));
+kpi('icone-dons.png','Dons',nf.format(totalDons),'cette sem.', M.filter(m=>m.dons===0).length+' membre(s) à 0 don');
+const restantsTot = actifs.reduce((s,m)=>s+Math.max(0,S.decks-m.aujourdhui),0);
+if (C.en_guerre) kpi('icone-guerre.png','Guerre de clan',M.reduce((s,m)=>s+m.aujourdhui,0),'/ '+(M.length*S.decks)+' decks', restantsTot+' restants (hors inactifs)');
+else kpi('icone-guerre.png','Guerre de clan',C.presente?'Entraînement':'?','', C.presente?'pas de combats de guerre aujourd\'hui':'données de course absentes');
+kpi('icone-inactifs.png','Inactifs',inactifs.length,'joueurs','plus de '+S.inactif+' jours sans connexion', inactifs.length?'alerte':'');
+
+/* Tableau des membres, triable */
+const cols=[
+  ['#','rang',m=>el('span','rang',m.rang)],
+  ['Joueur','nom',m=>{const d=el('div','joueur'), n=el('div'); n.append(el('b','',m.nom),' ',el('small','','('+m.role+')')); d.append(blason(m), n); return d;},'g'],
+  ['Trophées','trophees',m=>nf.format(m.trophees)],
+  ['Dons','dons',m=>el('span',m.dons>0?'plus':'zero',nf.format(m.dons))],
+  ['Reçus','recus',m=>nf.format(m.recus),'masquable'],
+];
+if (C.en_guerre) cols.push(['Aujourd\'hui','aujourdhui',m=>el('span',m.aujourdhui<S.decks&&m.statut!=='Inactif'?'retard':'',m.aujourdhui+' / '+S.decks)]);
+cols.push(
+  ['Decks sem.','semaine',m=>String(m.semaine),'masquable'],
+  ['Pts / sem.','moy',m=>m.sem?nf.format(m.moy):'–'],
+  ['Sem. présent','sem',m=>String(m.sem),'masquable'],
+  ['Dernière co.','vuTri',m=>m.co],
+  ['Statut','statut',m=>el('span','statut s-'+({'Actif':'actif','En sommeil':'sommeil','Inactif':'inactif'}[m.statut]||'inconnu'),m.statut.toUpperCase())],
+);
+let tri={cle:'rang',sens:1};
+const LIB_COURT={aujourdhui:'Decks auj.',vuTri:'Vu'};
+cols.forEach(([t,cle,,cls])=>{ const th=el('th',cls||''), b=el('button','',t); th.dataset.cle=cle;
+  b.onclick=()=>{ tri = tri.cle===cle?{cle,sens:-tri.sens}:{cle,sens:(cle==='rang'||cle==='nom'||cle==='vuTri')?1:-1}; rendu(); };
+  th.append(b); $('entetes').append(th); });
+function comparer(a,b){ const x=a[tri.cle], y=b[tri.cle];
+  return (typeof x==='string' ? x.localeCompare(y,'fr',{sensitivity:'base'}) : x-y)*tri.sens; }
+function rendu(){
+  document.querySelectorAll('th').forEach(th=>th.setAttribute('aria-sort',th.dataset.cle===tri.cle?(tri.sens<0?'descending':'ascending'):'none'));
+  const corps=$('corps'); corps.replaceChildren();
+  [...M].sort(comparer).forEach(m=>{
+    const tr=el('tr', m.rang<=3?'r'+m.rang:''); cols.forEach(([t,cle,f,cls])=>{const td=el('td',cls||''), v=f(m);
+      /* Sur iPhone, chaque cellule chiffrée affiche son libellé au-dessus (data-l, lu par le CSS) */
+      if(cle==='rang'||cle==='nom'||cle==='statut') td.classList.add('c-'+cle); else { td.classList.add('chiffre'); td.dataset.l=LIB_COURT[cle]||t; }
+      td.append(v instanceof Node?v:String(v)); tr.append(td);}); corps.append(tr); });
+  $('triMob').value=tri.cle; $('sensMob').textContent=tri.sens<0?'↓':'↑'; $('sensMob').setAttribute('aria-label',(tri.sens<0?'Ordre décroissant':'Ordre croissant')+', toucher pour inverser');
+}
+/* Barre de tri iPhone : mêmes colonnes et même tri que les en-têtes du tableau */
+cols.forEach(([t,cle])=>{ const o=el('option','',cle==='rang'?'Rang (trophées)':(LIB_COURT[cle]||t)); o.value=cle; $('triMob').append(o); });
+$('triMob').onchange=()=>{ const cle=$('triMob').value; tri={cle,sens:(cle==='rang'||cle==='nom'||cle==='vuTri')?1:-1}; rendu(); };
+$('sensMob').onclick=()=>{ tri={cle:tri.cle,sens:-tri.sens}; rendu(); };
+rendu();
+$('noteTableau').textContent = 'Clique sur un en-tête pour trier. # = rang aux trophées. Actif = vu il y a moins de '+S.sommeil+' jours · En sommeil = '+S.sommeil+' à '+S.inactif+' jours · Inactif = plus de '+S.inactif+' jours. « Pts / sem. » = moyenne au journal des guerres, sur les semaines où le joueur était présent.';
+
+/* Guerre : état du jour + rangs des dernières semaines */
+const eg=$('etatGuerre');
+if (!C.presente) eg.textContent='Données de course absentes de cette sauvegarde.';
+else if (!C.en_guerre) eg.textContent='Période d\'entraînement : pas de combats de guerre.';
+else { eg.append(el('b','','Jour de guerre en cours'), el('br'), 'Points du clan : '+(C.points!==null&&C.points!==undefined?nf.format(C.points):'?'));
+  eg.append(el('br'), el('small','','Période n° '+C.index+' (numérotation de l\'API)')); }
+D.semaines.forEach(s=>{ const r=s.rang||5, c=el('div','rang-col'+(r===1?' or':''));
+  const b=el('i'); b.style.height=(100*(6-r)/5)+'%'; b.title='Semaine '+s.nom+' : '+r+'e, '+nf.format(s.points)+' points';
+  c.append(el('span','n',r), b); $('rangs').append(c); });
+if (!D.semaines.length) $('rangs').append(el('small','','Journal des guerres absent.'));
+
+/* Decks restants (hors inactifs, comptés à part) */
+const ul=$('restants');
+if (!C.en_guerre) { ul.append(el('li','','Rien à jouer aujourd\'hui.')); }
+else {
+  const retard = actifs.filter(m=>m.aujourdhui<S.decks).sort((a,b)=>a.aujourdhui-b.aujourdhui||a.nom.localeCompare(b.nom,'fr'));
+  if (!retard.length) ul.append(el('li','','Tout le monde a joué ses decks.'));
+  retard.forEach(m=>{ const li=el('li'); li.append(el('b','',m.nom), el('span','badge',(S.decks-m.aujourdhui)+' restant(s)')); ul.append(li); });
+  $('noteRestants').textContent = 'Total : '+restantsTot+' deck(s) chez '+retard.length+' joueur(s). Les inactifs ne sont pas comptés ici (voir la page Inactifs). À lire en soirée : le compteur repart à zéro chaque jour de guerre.';
+}
+
+/* Meilleurs guerriers */
+[...M].filter(m=>m.sem>=2).sort((a,b)=>b.moy-a.moy).slice(0,5).forEach((m,i)=>{
+  const li=el('li'); li.append(el('span','rang petit',i+1), el('b','',m.nom), el('span','badge',nf.format(m.moy)+' / sem.')); $('guerriers').append(li); });
+if (!$('guerriers').children.length) $('guerriers').append(el('li','','Pas encore assez de semaines au journal.'));
+
+/* Podium des dons */
+const fonds=['linear-gradient(#fde68a,#f59e0b)','linear-gradient(#f1f5f9,#94a3b8)','linear-gradient(#f3c29b,#b8743d)'];
+[...M].sort((a,b)=>b.dons-a.dons).slice(0,3).forEach((m,i)=>{ const d=el('div'), md=el('div','medaille',i+1); md.style.background=fonds[i];
+  d.append(md, el('b','',m.nom), el('small','',nf.format(m.dons)+' cartes')); $('podium').append(d); });
+
+/* Alertes inactivité, avec un message à copier (rien n'est envoyé : tu le colles toi-même dans le chat du clan) */
+if (!inactifs.length) $('alertes').append(el('li','','Aucun inactif. Bravo au clan !'));
+inactifs.forEach(m=>{ const li=el('li'), t=el('div'); t.append(el('b','',m.nom), el('small','',m.vu+' jours · '+m.semaine+' deck(s) cette semaine'));
+  const b=el('button','','Copier un rappel');
+  b.onclick=()=>{ const msg='Salut '+m.nom+' ! On ne t\'a pas vu depuis '+m.vu+' jours. La guerre des clans compte sur toi 🙂';
+    (navigator.clipboard ? navigator.clipboard.writeText(msg) : Promise.reject()).then(()=>$('copie').textContent='Message copié : colle-le dans le chat du clan.', ()=>$('copie').textContent='Copie impossible ici : '+msg); };
+  li.append(t, b); $('alertes').append(li); });
+/* Tableau simple (non triable) pour les pages Guerre et Dons */
+function simple(idTete, idCorps, colonnes, lignes){
+  colonnes.forEach(([t,,cls])=>{ const th=el('th',cls||''); th.append(el('button','',t)); $(idTete).append(th); });
+  lignes.forEach(l=>{ const tr=el('tr'); colonnes.forEach(([,f,cls])=>{ const td=el('td',cls||''), v=f(l); td.append(v instanceof Node?v:String(v)); tr.append(td); }); $(idCorps).append(tr); });
+}
+const nom=m=>{ const d=el('div','joueur'), n=el('div'); n.append(el('b','',m.nom)); d.append(blason(m), n); return d; };
+
+/* Page Guerre : classement complet (tous les membres actuels, même sans participation) */
+const complet=[...M].sort((a,b)=>b.moy-a.moy||b.cumul-a.cumul);
+$('titreClassement').textContent='Classement complet GDC ('+complet.length+' membres)';
+simple('enteteGuerre','corpsGuerre',[
+  ['#',m=>el('span','rang petit',complet.indexOf(m)+1)],
+  ['Joueur',nom,'g'],
+  ['Pts / sem.',m=>m.sem?nf.format(m.moy):'–'],
+  ['Sem. présent',m=>String(m.sem)],
+  ['Points cumulés',m=>nf.format(m.cumul),'masquable'],
+],complet);
+
+/* Page Dons : tableau complet avec barre et rapport dons / reçus */
+const parDons=[...M].sort((a,b)=>b.dons-a.dons), maxDons=Math.max(1,...M.map(m=>m.dons));
+simple('enteteDons','corpsDons',[
+  ['#',m=>el('span','rang petit',parDons.indexOf(m)+1)],
+  ['Joueur',nom,'g'],
+  ['Dons',m=>el('span',m.dons>0?'plus':'zero',nf.format(m.dons))],
+  ['',m=>{ const b=el('div','barre'), i=el('i'); i.style.width=(100*m.dons/maxDons)+'%'; b.append(i); return b; },'masquable'],
+  ['Reçus',m=>nf.format(m.recus),'masquable'],
+],parDons);
+$('noteDons').textContent=M.filter(m=>m.dons===0).length+' membre(s) sans aucun don cette semaine. Total du clan : '+nf.format(totalDons)+' cartes données, '+nf.format(M.reduce((s,m)=>s+m.recus,0))+' reçues.';
+
+/* Page Inactifs : liste « en sommeil » en plus des alertes déjà construites plus haut */
+const sommeil=M.filter(m=>m.statut==='En sommeil').sort((a,b)=>b.vu-a.vu);
+if(!sommeil.length) $('sommeil').append(el('li','','Personne en sommeil.'));
+sommeil.forEach(m=>{ const li=el('li'); li.append(el('b','',m.nom), el('span','badge',m.vu+' jours')); $('sommeil').append(li); });
+$('noteSommeil').textContent='Entre '+S.sommeil+' et '+S.inactif+' jours sans connexion : pas encore inactifs.';
+
+/* Page Paramètres */
+$('regInactif').value=S.inactif; $('regSommeil').value=S.sommeil;
+$('regSauver').onclick=()=>{ const i=Number($('regInactif').value), so=Number($('regSommeil').value);
+  if(!(Number.isInteger(i)&&Number.isInteger(so)&&so>=1&&i>so&&i<=60)){ $('regRetour').textContent='Valeurs refusées : nombres entiers, avec « Inactif » strictement supérieur à « En sommeil » et au plus 60.'; return; }
+  try{ localStorage.setItem('warroom_seuils',JSON.stringify({inactif:i,sommeil:so})); location.reload(); }catch(e){ $('regRetour').textContent='Ce navigateur refuse de mémoriser les réglages.'; } };
+$('regDefaut').onclick=()=>{ try{ localStorage.removeItem('warroom_seuils'); }catch(e){} location.reload(); };
+[ 'Clan : '+D.clan, 'Sauvegarde utilisée : '+D.date.split('-').reverse().join('/')+' ('+D.heure+', heure UTC)', 'Membres : '+M.length,
+  'Semaines au journal des guerres : '+D.semaines.length, 'Seuils d\'origine : inactif > '+D.seuils.inactif+' jours, sommeil ≥ '+D.seuils.sommeil+' jours' ]
+  .forEach(t=>$('infosDonnees').append(el('li','',t)));
+
+
+/* Page Comparer : deux joueurs côte à côte. Les stats de jeu n'existent que pour les favoris (stats_favoris.py). */
+const avecStats=M.filter(m=>m.stats);
+const choix=[...avecStats,...M.filter(m=>!m.stats)];
+[$('cmpA'),$('cmpB')].forEach(sel=>choix.forEach((m,i)=>{ const o=el('option','',m.nom+(m.stats?'':' (sans stats de jeu)')); o.value=String(i); sel.append(o); }));
+$('cmpA').value='0'; $('cmpB').value=String(Math.min(1,choix.length-1));
+['Critère','Joueur A','Joueur B'].forEach(t=>{ const th=el('th'); th.append(el('button','',t)); $('enteteCmp').append(th); });
+const pct=(a,b)=>b?Math.round(1000*a/b)/10:null;
+const fmt=(v,suf)=>v===null||v===undefined?'–':(typeof v==='number'?nf.format(v):String(v))+(suf||'');
+/* Chaque groupe : titre, picto des cases gagnantes (assets/marque-*.png), icône d'en-tête (assets/section-*.png), lignes.
+   Chaque ligne : libellé, fonction de lecture, suffixe, et « couronne » (true = le plus grand gagne, false = affichage seul). */
+const GROUPES=[
+ ['Voie des Légendes (numéro de ligue, plus haut = mieux)','medaille','legendes',[
+   ['Saison en cours',m=>m.stats&&m.stats.ligue_actuelle,'',true],
+   ['Saison dernière',m=>m.stats&&m.stats.ligue_derniere,'',true],
+   ['Meilleure saison',m=>m.stats&&m.stats.ligue_meilleure,'',true]]],
+ ['Combats','couronne','combats',[
+   ['Combats joués',m=>m.stats&&m.stats.battleCount,'',false],
+   ['Taux de victoire',m=>m.stats&&pct(m.stats.wins,m.stats.battleCount),' %',true],
+   ['Victoires 3 couronnes (part des combats)',m=>m.stats&&pct(m.stats.threeCrownWins,m.stats.battleCount),' %',true]]],
+ ['Progression du compte','medaille','progression',[
+   ['Niveau de collection',m=>m.stats&&m.stats.collectionLevel,'',true],
+   ['Niveau de la tour du roi',m=>m.stats&&m.stats.kingTowerLevel,'',true],
+   ['Trophées',m=>m.trophees,'',false]]],
+ ['Guerre des clans (journal)','bouclier','guerre',[
+   ['Points moyens / semaine',m=>m.sem>=2?m.moy:null,'',true],
+   ['Semaines suivies',m=>m.sem,'',false]]],
+ ['Générosité','piece','generosite',[
+   ['Dons cette semaine',m=>m.dons,'',true],
+   ['Dons au total',m=>m.stats&&m.stats.totalDonations,'',true]]],
+];
+function rendreComparaison(){
+  const a=choix[+$('cmpA').value], b=choix[+$('cmpB').value], corps=$('corpsCmp'), verdicts=$('verdicts');
+  corps.replaceChildren(); verdicts.replaceChildren();
+  /* Cartouches : pseudo, initiale et niveau de la tour du roi (textContent : pas de HTML possible) */
+  [[a,'A'],[b,'B']].forEach(([m,k])=>{ if(!m) return; $('nom'+k).textContent=m.nom; $('ini'+k).textContent=([...m.nom][0]||'?').toUpperCase();
+    /* Avatar générique selon le rôle dans le clan (aucune image de vrai joueur) ; rôle inconnu = initiale */
+    const av=AVATARS[m.role], ini=$('ini'+k); ini.classList.toggle('avatar',!!av); ini.style.backgroundImage=av?'url(assets/avatar-'+av+'.png)':'';
+    const n=m.stats&&m.stats.kingTowerLevel; $('niv'+k).textContent=n?String(n):''; });
+  if(!a||!b) return;
+  if(a===b){ verdicts.append(el('p','','Choisis deux joueurs différents.')); return; }
+  GROUPES.forEach(([titre,marque,icone,lignes])=>{
+    const g=el('tr','groupe'), tdg=el('td','',titre); tdg.colSpan=3; const ic=el('img','ico-section'); ic.src='assets/section-'+icone+'.png'; ic.alt=''; tdg.prepend(ic); g.append(tdg); corps.append(g);
+    let pa=0, pb=0;
+    lignes.forEach(([lib,lire,suf,couronne])=>{
+      const va=lire(a), vb=lire(b), tr=el('tr'), ta=el('td','',fmt(va,suf)), tb=el('td','',fmt(vb,suf));
+      if(couronne && typeof va==='number' && typeof vb==='number' && va!==vb){ const tg=va>vb?ta:tb, img=el('img','marque'); img.src='assets/marque-'+marque+'.png'; img.alt=''; tg.prepend(img); tg.classList.add('gagne'); va>vb?pa++:pb++; }
+      tr.append(el('td','g',lib), ta, tb); corps.append(tr); });
+    if(pa||pb){ verdicts.append(el('p','', titre.split(' (')[0]+' : '+(pa===pb?'égalité':(pa>pb?a.nom:b.nom)+' devant')+' ('+pa+' – '+pb+').')); }
+  });
+  /* En-têtes : on met les pseudos à la place de « Joueur A / B » (textContent : pas de HTML possible). */
+  const ths=$('enteteCmp').querySelectorAll('button'); ths[1].textContent=a.nom; ths[2].textContent=b.nom;
+}
+$('cmpA').onchange=rendreComparaison; $('cmpB').onchange=rendreComparaison;
+rendreComparaison();
+$('noteCmp').textContent = avecStats.length
+  ? 'Stats de jeu du '+(D.stats_date?D.stats_date.split('-').reverse().join('/'):'?')+' pour '+avecStats.length+' favori(s). Pas de note globale : un joueur peut être devant dans un domaine et derrière dans un autre. Case verte à lauriers = le plus grand des deux ; « – » = donnée absente. Les points de guerre ne comptent qu\'avec au moins 2 semaines de journal.'
+  : 'Aucune stat de jeu : lance stats_favoris.py (voir favoris.txt). Seuls les critères du clan (dons, guerre, trophées) sont comparés.';
+
+/* Routage : le #hash de l'adresse choisit la page (pas de serveur nécessaire) */
+const VUES=['membres','guerre','dons','comparer','inactifs','parametres'];
+function route(){
+  const v=VUES.includes(location.hash.slice(1))?location.hash.slice(1):'membres';
+  VUES.forEach(n=>$('vue-'+n).classList.toggle('visible',n===v));
+  document.querySelectorAll('nav a').forEach(a=>{ const on=a.dataset.vue===v; a.classList.toggle('actif',on); on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'); });
+  const nav=document.querySelector('nav');
+  if(PETIT.matches){ /* iPhone : on remonte juste sous l'en-tête (les onglets restent visibles) */
+    window.scrollTo(0,Math.min(window.scrollY,nav.offsetTop));
+  } else window.scrollTo(0,0);
+}
+const PETIT=window.matchMedia('(max-width:700px)');
+window.addEventListener('hashchange',route); route();
+}
+</script>
+</body>
+</html>
